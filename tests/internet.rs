@@ -15,7 +15,9 @@
  */
 
 use libdnsx::dns::{ClassCode, Question, RData, RecordType};
-use libdnsx::{DefaultOriginManagerBuilder, LookupConfig, LookupPolicy, OriginManager};
+use libdnsx::{
+    DefaultElementProvider, DefaultOriginManagerBuilder, LookupConfig, LookupPolicy, OriginManager,
+};
 use libev::requests::sockactions::SocketAction;
 use std::io;
 use std::net::SocketAddr;
@@ -41,6 +43,7 @@ fn builder(origin: &str) -> DefaultOriginManagerBuilder {
     };
     DefaultOriginManagerBuilder::new()
         .set_lookup_config(config)
+        .set_element_provider(std::sync::Arc::new(DefaultElementProvider::parse("")))
         .set_lookup_policy(LookupPolicy::of(LookupPolicy::IPV4).unwrap())
         .set_default_timeout(Duration::from_secs(3))
 }

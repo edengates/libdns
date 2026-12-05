@@ -17,7 +17,8 @@
 use bytes::BytesMut;
 use libdnsx::dns::{ClassCode, Message, Question, RData, Record, RecordType, ResponseCode};
 use libdnsx::{
-    DefaultOriginManagerBuilder, LookupConfig, LookupPolicy, OriginManager, OriginOrder,
+    DefaultElementProvider, DefaultOriginManagerBuilder, LookupConfig, LookupPolicy, OriginManager,
+    OriginOrder,
 };
 use libev::requests::sockactions::SocketAction;
 use libev::utils::concurrent::ScheduledThreadPoolExecutor;
@@ -109,6 +110,7 @@ fn builder(server: &Server) -> DefaultOriginManagerBuilder {
     };
     DefaultOriginManagerBuilder::new()
         .set_lookup_config(config)
+        .set_element_provider(Arc::new(DefaultElementProvider::parse("")))
         .set_lookup_policy(LookupPolicy::of(LookupPolicy::IPV4).unwrap())
         .set_default_timeout(Duration::from_secs(5))
 }
@@ -171,15 +173,23 @@ fn additional_records_skip_cache() -> io::Result<()> {
 }
 
 #[test]
-fn literal_hosts() -> io::Result<()> {
+fn known_hosts() -> io::Result<()> {
     let server = Server::start(answer(&[]));
-    let manager = builder(&server).build()?;
+    let manager = builder(&server)
+        .set_element_provider(Arc::new(DefaultElementProvider::parse(
+            "10.0.0.5 db.internal\n",
+        )))
+        .build()?;
 
     assert_eq!(
         manager.retrieve_by_name("192.0.2.1").complete()?,
         ip("192.0.2.1")
     );
     assert_eq!(manager.retrieve_by_name("").complete()?, ip("127.0.0.1"));
+    assert_eq!(
+        manager.retrieve_by_name("db.internal").complete()?,
+        ip("10.0.0.5")
+    );
     assert_eq!(server.queries(), 0);
     manager.shutdown_now();
     Ok(())
