@@ -17,6 +17,8 @@ The minimum Rust version supported by libdnsx is Rust 1.86.
 
 ## Getting started
 
+There is an [example](examples) to introduce you to libdnsx.
+
 Every resolver implemented by libdnsx starts out using the `DefaultOriginManagerBuilder`. The builder provides a set of
 settings for the sockets, the caches, the lookups and the hooks it wants to use:
 
@@ -33,6 +35,7 @@ settings for the sockets, the caches, the lookups and the hooks it wants to use:
   record is sent
 * `set_event_pool`, `set_element_provider` and `set_origin_provider` - Choose the thread pool of the sockets, the source
   of the hosts, and the source of the name servers
+* `add_connection_listener` - Choose the listeners that follow every query
 
 Here are some possible use-cases:
 
@@ -45,7 +48,7 @@ Resolving every address of a host:
 
 ```rust
 fn main() -> io::Result<()> {
-    // On this builder, you are adding all your configuration
+    // On this builder, you are adding all your listeners and configuration
     let manager = DefaultOriginManagerBuilder::new().build()?;
 
     // retrieve_all_by_name(...) returns a LookupAction, complete() waits for its result
@@ -60,3 +63,41 @@ fn main() -> io::Result<()> {
 
 You can also ask for the first address with `retrieve_by_name`, for a type of record with `retrieve_records`, or for the
 answer of a single server with `request`.
+
+### Example: Connection Logging
+
+Simply logging the queries to the console. Making use of the same `DefaultOriginManagerBuilder`, this time adding a
+`ConnectionListener`.
+
+Starting your resolver and attaching a listener:
+
+```rust
+struct MessageLoggerExample;
+
+impl ConnectionListener for MessageLoggerExample {
+    // Gets called before a query is sent
+    fn write(&self, work: &mut dyn Work, question: &mut Question) {
+        println!("[query] {} {:?}", question.name, question.rrtype);
+        // Every method has to pass the event on to the next listener
+        work.write(question);
+    }
+
+    // Gets called once a lookup has found its records
+    fn on_success(&self, work: &mut dyn Work) {
+        println!("Successfully resolved!");
+        work.on_success();
+    }
+}
+
+fn main() -> io::Result<()> {
+    let manager = DefaultOriginManagerBuilder::new()
+        .add_connection_listener(Arc::new(MessageLoggerExample))
+        .build()?;
+
+    println!("{:?}", manager.retrieve_all_by_name("example.com").complete());
+    manager.shutdown_now();
+    Ok(())
+}
+```
+
+You can find a more thorough example with the [MessageLoggerExample](examples/message_logger.rs) struct.
