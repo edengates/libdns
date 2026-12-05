@@ -18,7 +18,7 @@ use bytes::BytesMut;
 use libdnsx::dns::{ClassCode, Message, Question, RData, Record, RecordType, ResponseCode};
 use libdnsx::{
     ConnectionListener, DefaultElementProvider, DefaultOriginManagerBuilder, LookupConfig,
-    LookupPolicy, OriginManager, OriginOrder, Work,
+    LookupPolicy, OriginManager, OriginOrder, SocketPolicy, Work,
 };
 use libev::requests::sockactions::SocketAction;
 use libev::utils::concurrent::ScheduledThreadPoolExecutor;
@@ -495,6 +495,28 @@ fn tells_listeners() {
         *log.lock().unwrap(),
         [format!("{} written", server.address), "success".to_owned()]
     );
+    manager.shutdown_now();
+}
+
+#[test]
+fn own_socket() {
+    let server = Server::start(
+        false,
+        answer(&[("example.com.", EXAMPLE), ("example.net.", EXAMPLE)]),
+    );
+    let manager = builder(&server)
+        .set_socket_policy(SocketPolicy::None)
+        .build()
+        .unwrap();
+
+    assert_eq!(manager.socket_policy(), SocketPolicy::None);
+    for host in ["example.com", "example.net", "example.com"] {
+        assert_eq!(
+            manager.retrieve_all_by_name(host).complete().unwrap(),
+            [IpAddr::V4(EXAMPLE)]
+        );
+    }
+    assert_eq!(server.queries(), 2);
     manager.shutdown_now();
 }
 
